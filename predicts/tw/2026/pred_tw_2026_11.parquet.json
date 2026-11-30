@@ -1,0 +1,21 @@
+{
+  "rows": 43459,
+  "sha256": "fa9267fb90b6c2d68958a131537598af78c38a57e55dd025fb81342cd6c91fa2",
+  "signature": {
+    "date_col": "T1date",
+    "input_sha256": "4e86d22e4ba92c57459786aa7d7248fbd72634405f4dbed345e4b7ba21ca04e5",
+    "models": {
+      "A": "861cc133849302e0045a2edab6244c876ba1b628d89bae07f757c19a940a563b",
+      "B": "8ec37ad404b7b5ef7fcd4fe421936e3f3ca3dfc586b911c05e584e27d544ab95",
+      "C": "2961b33c9fc8f4868b03ba7dc791f3d050cf1384f90d127da767505c629e848b",
+      "D": "4144d63d38447e87ff835c36d5c930494fbb15be566a83df16a60c331001d12f",
+      "E": "93a8d77e63388a6be0a5bb641364c213d7279d79b3d49132f070926055f20d9b",
+      "F": "d7abd37e0e1fa0a69a8e882ad78bf82836f22764ef205c277bb5ab96dcc0ab98",
+      "G": "866e5213522d7952b2406b41c667d70702608ebf496829027b419518c585dccb"
+    },
+    "month": 202611,
+    "numpy": "1.24.1",
+    "predictor_sha256": "720a5f74f3c2d5914134758cbf9e9e1c3defbeb638c1f0e3f426517be4d3c46a",
+    "torch": "2.0.1+cu118"
+  }
+}
