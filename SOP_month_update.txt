@@ -1,74 +1,206 @@
 每月底模型更新 SOP（TW／TWN）
 
-一、執行前
+一、確認月份與資料
 
-確認當月交易已結束，且 Google Drive 的歷史資料已更新完整。
-只處理 TW、TWN，跳過 JP、CN；不需要開啟 China。
+1. 資料月是剛收盤的月份，模型月是下一個月。用資料月的歷史資料訓練模型月，
+   並用既有的資料月模型產出該月 TurboFlash 預測。延期執行時，兩個月份都以原定資料月為準。
+   例如 2026 年 11 月底更新時，資料月為 202611，模型月為 202612。
+2. 確認資料月最後一個交易日已收盤，Google Drive 的 00David/TW_STK_DAILY.zip
+   已更新完整。本流程只處理 TW、TWN，可在 RTX WSL 上完成訓練、推送與上傳。
+3. 執行前確認 /dvol/deepmodels 目前分支及 predicts/ 的變更。例行月更的推送目標
+   為 origin/master。月更會將整個 predicts/ 的變更一併提交。
 
-例如：2026 年 10 月底，用 10 月資料訓練 202611 模型。
-若延到 11 月才執行，仍指定 202611，不要改成 202612。
+   git -C /dvol/deepmodels status -sb
+   git -C /dvol/deepmodels status --short -- predicts/
 
-二、月底執行這個指令
+二、執行月更與上傳
 
-  cd ~/git/ModelTrain
-  ./TW/monthly_update.sh 202611
+在 RTX WSL 執行。每次將下列範例值換成本次模型月。
 
-之後每月將 202611 換成要產生的模型月份。
+   cd ~/git/ModelTrain
+   model_month=202612
+   ./TW/monthly_update.sh "$model_month"
 
-程式會依序完成：
-1. 下載／更新 TW_STK_DAILY.zip、StockDataN.zip，檢查當月資料。
-2. 同時訓練 TW A～G、TWN A～G，共 14 個模型，各 50 epochs。
-3. 將這 14 個模型轉成 PT。
-4. 產生當月 TW、TWN 的預測 parquet。
-5. 將新月份 MDL、PT 與 predicts/ 的所有變更 commit，訊息為 202611，
-   再 push 到 origin 的目前分支；執行前請確認分支正確。
-6. 將新 PT、當月 parquet 與預測紀錄 JSON 上傳 Google Drive。
+程式依序執行：
+1. 從 Google Drive 下載／更新 TW_STK_DAILY.zip，檢查資料月各交易日的覆蓋情形，
+   並保留本次輸入快照。
+2. 從資料月模型起跑，同時訓練 TW A～G、TWN A～G，共 14 個模型，各 50 epochs。
+3. 將 14 個 MDL 轉成 PT，使用 PyTorch 1.0.1 CPU 載入並比對輸出。
+4. 執行 predict_tw.sh 與 predict_twn.sh，用資料月模型產出該月 TW、TWN 的
+   TurboFlash 預測 parquet 與來源紀錄 JSON，驗證欄位、月份、鍵與 SHA-256。
+5. 將模型月 MDL、PT 與 predicts/ 變更 commit，訊息為模型月 YYYYMM，
+   再 push 到 origin 的目前分支。
+6. 將 14 個 PT、2 個 parquet、2 個 JSON 上傳 Google Drive，逐檔核對大小與 MD5。
 
-若提示資料可能缺少：
-  q 或直接 Enter：離開，等資料更新後再執行。
-  c：確認缺少的日期是休市日，或確定接受目前資料後，才繼續。
-檢查只排除週末；國定假日、颱風停市等需要自行確認。
+缺資料時，腳本會提示 c 或 q。日期檢查只排除週末。先核對休市日及月底股票覆蓋率；
+確認警示可由休市解釋，或已明確接受資料缺漏時，才輸入 c。其餘情況輸入 q 或直接
+Enter，等資料更新再續跑。
 
-三、最後產生的檔案（以上述 2026 年 10 月底為例）
+三、確認產物與上傳目的地
 
-以下路徑皆在 /dvol/deepmodels/，A～G 代表各有 7 個檔案：
+以下以資料月 202611、模型月 202612 為例。路徑相對於 /dvol/deepmodels。
+每個 A～G 樣式各代表 7 個檔案。
 
-  pytorch/tw/ModelT[A～G]202611.mdl       TW 訓練模型
-  pytorch/twn-30/ModelN[A～G]202611.mdl   TWN 訓練模型
-  ptmodel/tw/ModelT[A～G]202611.pt        TW 本機使用模型
-  ptmodel/twn/ModelN[A～G]202611.pt       TWN 本機使用模型
-  predicts/tw/2026/pred_tw_2026_10.parquet
-  predicts/twn/2026/pred_twn_2026_10.parquet
+   pytorch/tw/ModelT[A～G]202612.mdl       TW server 模型
+   pytorch/twn-30/ModelN[A～G]202612.mdl   TWN server 模型
+   ptmodel/tw/ModelT[A～G]202612.pt        TW 本機模型
+   ptmodel/twn/ModelN[A～G]202612.pt       TWN 本機模型
+   predicts/tw/2026/pred_tw_2026_11.parquet
+   predicts/twn/2026/pred_twn_2026_11.parquet
 
-兩個 parquet 各附一個 .parquet.json，記錄使用的模型及資料來源。
-注意：10 月 parquet 使用既有的 202610 模型；新產生的 202611 模型供 11 月使用。
+兩個 TurboFlash parquet 各附一個 .parquet.json，記錄模型及資料來源。Google Drive 目的地在
+ts2013:期貨歷史資料/ 下，年份取自資料月。
 
-Google Drive 上傳位置（ts2013:期貨歷史資料/ 下）：
-  00David/MODELS/tw/、twn/                    新 PT
-  00David/TW_STK_TICK/Predicts/tw/2026/、twn/2026/  parquet 與 JSON
+   00David/MODELS/tw/、twn/                         14 個 PT
+   00David/TW_STK_TICK/Predicts/tw/2026/、twn/2026/  parquet 與 JSON
 
-四、完成後自己處理
+四、檢查本機、Git 與 Google Drive
 
-1. 執行結果檢查（月份與月更指令相同）：
-     cd ~/git/ModelTrain
-     ./TW/check_monthly_update.sh 202611
-   會檢查最新一次月更、本機檔案、Git commit／遠端 push 與 Google Drive
-   檔案大小及 MD5；全部通過才繼續下一步。檢查失敗會回傳非零結束碼。
-2. 自行重新啟動 deepdavid Docker。
-3. 用 DavidTrade 連線 deepdavid.solarsuna.com，確認模型載入及預測正常。
-4. 本機使用 PT 的程式，更新／載入新月份 PT。
+   cd ~/git/ModelTrain
+   ./TW/check_monthly_update.sh "$model_month"
 
-若執行中斷，保留畫面顯示的執行目錄，使用續跑指令：
-  ./TW/monthly_update.sh --resume /dvol/modeltrain-work/monthly/<該次執行目錄>
+檢查同月最新一次月更的執行狀態、本機 SHA-256、Git commit、遠端分支及 Google Drive
+18 個檔案的大小與 MD5。全部 22 項通過、結束碼為 0 後，才進行服務與客戶端驗證。
+要指定執行紀錄時，將 run_dir 設為月更開頭印出的完整路徑，再執行：
 
-若要整輪重新訓練同月份，而該月 MDL／PT 已存在，必須明確加上 --force：
-  ./TW/monthly_update.sh 202611 --force
+   run_dir='/dvol/modeltrain-work/monthly/<該次執行目錄>'
+   ./TW/check_monthly_update.sh --run "$run_dir"
 
-不加 --force 會停止；加上後直接覆蓋，不再詢問、不備份舊模型。
-重訓仍從前一月份模型開始，各 50 epochs，之後重新轉 PT、預測、commit、push 及上傳。
-資料缺少的確認仍會詢問，--force 不會略過資料檢查。
+五、重啟 deepdavid 並確認服務
 
-日誌在該次目錄的 commands.log、run.json；結果檢查報告為 check-result.json。
-詳細設定、移轉紀錄與回復方式請看 README.md。
+在 RTX WSL 執行：
 
-目前月更腳本僅完成模擬測試，尚未執行正式月更；請於月底手動執行。
+   cd ~/codex-git/docker/deepdavid
+   docker compose -f compose.yaml -f compose.gpu.yaml restart deepdavid
+   docker inspect --format '{{.State.Status}} {{.State.Health.Status}} {{.State.StartedAt}}' deepdavid-deepdavid-1
+   curl --fail --silent --show-error https://deepdavid.solarsuna.com/hello/
+
+確認 StartedAt 為本次重啟時間，狀態為 running healthy，且公開網址回應 Hello DeepDavid。
+若 Health 還在 starting，稍候重查。第六節發送預測後，到 /dvol/log/deepdavid.log
+確認載入本次模型月 TW／TWN 各 A～G 的 MDL，且相關請求沒有回退到其他月份的紀錄。
+
+六、驗證新 PT 與 server／local 預測
+
+Windows DavidTrade 的 local 模式使用安裝目錄下的 deeptorch/DavidModel.exe，
+台股歷史資料路徑為 G:\期貨歷史資料，MODELS 目錄只讀取。確認 Windows 已看到
+本次上傳的 PT。從第 4 節的 run_dir 取得 pt-tw.json、pt-twn.json，確認兩份報告的
+month 是模型月、status 是 passed，各有 7 個模型。若需查詢執行目錄的 Windows 路徑，
+在 WSL 執行 wslpath -w "$run_dir"。
+
+以下在 Windows PowerShell 執行。先填入模型月、執行紀錄的 Windows 完整路徑、
+DavidTrade 安裝目錄。程式逐檔核對部署 PT 的 SHA-256，用 DavidModel.exe 實際載入，
+並將 TW 17 欄、TWN 20 欄各 64 筆測試資料送給兩端，逐模型比對多空兩個方向。
+
+   $Month = '202612'
+   $RunDir = '填入 wslpath 顯示的完整路徑'
+   $AppDir = 'D:\git\hft\src\DavidTrade\bin\Debug'
+   $ModelDir = 'G:\期貨歷史資料\00David\MODELS'
+   $Exe = Join-Path $AppDir 'deeptorch\DavidModel.exe'
+   $Work = Join-Path $env:TEMP ("deepdavid-{0}-{1}" -f $Month, [guid]::NewGuid())
+   $SampleCount = 64
+   $Results = @()
+   New-Item -ItemType Directory -Path $Work -ErrorAction Stop | Out-Null
+   Push-Location $Work
+   try {
+       foreach ($Family in 'tw', 'twn') {
+           $Report = Get-Content -LiteralPath (Join-Path $RunDir "pt-$Family.json") -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+           if ($Report.status -ne 'passed' -or "$($Report.month)" -ne $Month -or $Report.models.Count -ne 7) {
+               throw "Invalid export report: $Family $Month"
+           }
+           $Width = if ($Family -eq 'tw') { 17 } else { 20 }
+           $Prefix = if ($Family -eq 'tw') { 'T' } else { 'N' }
+           $Rows = foreach ($Row in 1..$SampleCount) {
+               (1..$Width | ForEach-Object {
+                   ((($Row * 13 + $_ * 17) % 101 - 50) / 50.0).ToString('F6', [Globalization.CultureInfo]::InvariantCulture)
+               }) -join ','
+           }
+           Set-Content -LiteralPath 'inputs.csv' -Value $Rows -Encoding ASCII -ErrorAction Stop
+           foreach ($Member in 'A', 'B', 'C', 'D', 'E', 'F', 'G') {
+               $Name = "Model$Prefix$Member$Month.pt"
+               $Expected = @($Report.models | Where-Object { ($_.output -split '[/\\]')[-1] -eq $Name })
+               $File = Join-Path (Join-Path $ModelDir $Family) $Name
+               $Hash = (Get-FileHash -LiteralPath $File -Algorithm SHA256 -ErrorAction Stop).Hash
+               if ($Expected.Count -ne 1 -or $Hash -ne $Expected[0].output_sha256) {
+                   throw "PT hash mismatch: $Name"
+               }
+               foreach ($Direction in 'bull', 'bear') {
+                   $Output = "$Family-$Member-$Direction.csv"
+                   & $Exe -b $ModelDir -c $Family -d $Direction -t $Month -g $Member -m normal -i 'inputs.csv' -o $Output -x 0.5 | Out-Null
+                   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $Output)) {
+                       throw "DavidModel failed: $Name $Direction"
+                   }
+                   $Local = (Get-Content -LiteralPath $Output -Raw -ErrorAction Stop).Trim()
+                   $Payload = @{
+                       country = $Family; model = "Model$Month"; mode = 'normal'
+                       buysell = $Direction; ensemble = $Member; thresh = '0.5'
+                       inputs = ($Rows -join "`n")
+                   } | ConvertTo-Json -Compress
+                   Set-Content -LiteralPath 'request.json' -Value $Payload -Encoding ASCII -ErrorAction Stop
+                   $Server = & curl.exe --fail --silent --show-error --max-time 30 -H 'Content-Type: application/json' --data-binary '@request.json' 'https://deepdavid.solarsuna.com/deep_david/'
+                   if ($LASTEXITCODE -ne 0 -or !$Server) { throw "Server request failed: $Name $Direction" }
+                   $Server = ($Server -join '').Trim()
+                   if (($Local -split ',').Count -ne $SampleCount -or $Local -notmatch '^[01](,[01])*$' -or $Local -cne $Server) {
+                       throw "Server/local prediction mismatch: $Name $Direction"
+                   }
+                   $Results += [pscustomobject]@{Model=$Name; Direction=$Direction; SHA256=$Hash; Rows=$SampleCount; Status='passed'}
+               }
+           }
+       }
+       $Results | Export-Csv -LiteralPath (Join-Path $RunDir "pt-native-$Month.csv") -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+       "Passed: $($Results.Count) model/direction checks. Samples: $Work"
+   } finally {
+       Pop-Location
+   }
+
+驗收結果為 28 組通過。使用獨立 MODELS 目錄的本機程式，也要更新本次 14 個 PT，
+並以該程式實際讀取的路徑核對 SHA-256 與載入結果。
+
+七、用 DavidTrade 回測並比對績效
+
+1. 策略選「深度向下沖」及「一夜向上沖」，測試範圍選「指定日期」，期間設定為
+   資料月第一天到最後一天。一夜向上沖沿用 DavidTrade 的區間規則，隔月出場的
+   交易會落在本次區間之外。保留相同的股票範圍、策略參數、交易成本和資料來源。
+2. 每個策略都用相同的資料月區間，分別指定 Model<資料月>、Model<模型月>。例如比較
+   2026 年 11 月績效時，兩組都跑 11/01～11/30，分別使用 Model202611 與 Model202612。
+   指定月份可讓回測走 server 或 local 的模型請求，避免「自動」模式使用已存在的 parquet。
+   資料月模型是樣本外基準。新模型已用資料月資料訓練，該組屬樣本內回看。
+3. 每個策略／模型月組合各跑兩次，只切換「連線主機」。server 用
+   deepdavid.solarsuna.com，local 用 local。使用獨立的 DavidTrade 安裝副本，或先將
+   該安裝目錄的 DeepCallCache 改名保留。確認 local 訊息紀錄為本次 DavidModel.exe
+   的計算結果，未標記 (cached)。
+4. 每次回測結束先確認模型請求成功，再另存回測報表與訊息紀錄。若有逐筆輸出，
+   同時保留 deepindex-*.csv、deepinput-*.csv、deepoutput-*.csv 與交易明細，避免下一輪覆蓋。
+5. 同一策略／模型月的 server 與 local，核對模型判定、交易明細、淨損益、獲利率、
+   最大回撤及交易筆數。全部一致才通過。最後記錄兩個模型的績效與差額，保留 CSV
+   或報表及驗證紀錄，並把 run.json、check-result.json 的路徑記入本次更新結果。
+   若任一策略的樣本內淨損益低於樣本外基準，將該策略標為「樣本內績效較差」，
+   明列淨損益差額、獲利率與最大回撤變化，附兩個模型月份及月更 commit，交由使用者
+   確認是否 rollback。獲利率下降或最大回撤增加時，也要在結果中標出。
+6. 驗證 TurboFlash 時，用已啟用 TurboFlash 的策略，將模型月份設為「自動」，同一
+   資料月再跑一次指定日期回測。濾網強度須為 0，一夜向上沖的「當日收盤25分」須為
+   True。確認訊息出現該月 TW／TWN 的 TurboFlash loaded 與正確檔名，記錄載入筆數
+   及命中情形。個別缺少的日期／股票會回到所選的 server 或 local 計算。若提示整月
+   parquet 找不到，先確認 G 槽已看到第三節上傳的檔案，再重開 DavidTrade 重查。
+
+八、續跑與重訓
+
+若執行中斷或 push／上傳失敗，保留畫面顯示的執行目錄，先排除錯誤，再續跑：
+
+   cd ~/git/ModelTrain
+   ./TW/monthly_update.sh --resume "$run_dir"
+
+續跑會驗證並跳過已完成的步驟。續跑完成後重跑第四節驗收。若 run.json 已完成，
+但某個 Drive 檔案後來被改動或遺失，先核對本機與 Git 版本。將 local_file 設為
+本機完整路徑，drive_file 設為第三節的 Drive 目的地加檔名。補傳後重跑第四節。
+
+   rclone copyto "$local_file" "$drive_file" --checksum
+
+若確認要整輪重新訓練、直接覆蓋現有的同月 MDL／PT，才加上 --force：
+
+   ./TW/monthly_update.sh "$model_month" --force
+
+--force 會直接覆蓋原檔，沒有回復備份。仍從資料月模型起跑，各 50 epochs，並重做
+資料檢查、轉 PT、預測、commit、push 與上傳。
+
+執行日誌在 run_dir 的 commands.log、run.json。檢查報告為 check-result.json，
+轉檔驗證為 pt-tw.json、pt-twn.json。詳細設定、移轉紀錄與回復方式請看 README.md。

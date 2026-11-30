@@ -1,0 +1,9 @@
+{
+  "model": "NeoQuasar/Kronos-base",
+  "tokenizer": "NeoQuasar/Kronos-Tokenizer-base",
+  "lookback": 30,
+  "epochs": 20,
+  "seed": 5341,
+  "train_batch": 256,
+  "submodel": "A"
+}
